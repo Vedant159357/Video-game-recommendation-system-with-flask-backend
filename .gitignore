@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environment
+venv/
+env/
+.env
+
+# Data files (too large for GitHub)
+data/
+
+# Trained models (regenerate by running game_recommender.py)
+models/
+
+# IDE
+.vscode/
+.idea/
+*.cursor
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Flask
+instance/

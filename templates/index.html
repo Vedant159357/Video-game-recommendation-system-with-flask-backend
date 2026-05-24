@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Recommender</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0f0f1a;
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 2rem;
+            color: #7b61ff;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 32px;
+            font-size: 0.95rem;
+        }
+
+        .search-wrapper {
+            max-width: 600px;
+            margin: 0 auto 40px;
+            position: relative;
+        }
+
+        .search-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        #search-input {
+            flex: 1;
+            min-width: 0;
+            padding: 12px 16px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            font-size: 15px;
+            outline: none;
+        }
+
+        #search-input:focus { border-color: #7b61ff; }
+
+        button {
+            padding: 12px 24px;
+            background: #7b61ff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        button:hover { background: #6a50ee; }
+
+        #suggestions {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: #1a1a2e;
+            border: 1px solid #333;
+            border-radius: 8px;
+            max-height: 260px;
+            overflow-y: auto;
+            z-index: 100;
+            display: none;
+        }
+
+        #suggestions div {
+            padding: 10px 16px;
+            cursor: pointer;
+            font-size: 14px;
+            border-bottom: 1px solid #222;
+        }
+
+        #suggestions div:hover { background: #2a2a3e; color: #7b61ff; }
+        #suggestions div:last-child { border-bottom: none; }
+
+        /* hidden input carries the selected game to Flask */
+        #selected-game-input { display: none; }
+
+        .selected-title {
+            text-align: center;
+            font-size: 1.1rem;
+            color: #aaa;
+            margin-bottom: 24px;
+        }
+
+        .selected-title span { color: #7b61ff; font-weight: bold; }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+
+        .card {
+            background: #1a1a2e;
+            border: 1px solid #2a2a3e;
+            border-radius: 10px;
+            padding: 18px;
+            transition: transform 0.2s;
+        }
+
+        .card:hover {
+            transform: translateY(-3px);
+            border-color: #7b61ff;
+        }
+
+        .card-name { font-size: 1rem; font-weight: bold; color: #fff; margin-bottom: 8px; }
+        .card-genres { font-size: 0.8rem; color: #7b61ff; margin-bottom: 6px; }
+        .card-tags { font-size: 0.78rem; color: #888; margin-bottom: 10px; }
+        .card-score { font-size: 0.85rem; color: #4caf89; font-weight: bold; }
+
+        .no-results {
+            text-align: center;
+            color: #555;
+            margin-top: 60px;
+            font-size: 1rem;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🎮 Game Recommender</h1>
+    <p class="subtitle">Search for a game and discover what to play next</p>
+
+    <form method="POST" class="search-wrapper" id="search-form">
+        <div class="search-row">
+            <input
+                type="text"
+                id="search-input"
+                placeholder="Type a game name..."
+                autocomplete="off"
+                value="{{ selected_game or '' }}"
+            />
+            <input type="hidden" name="game" id="selected-game-input" value="{{ selected_game or '' }}"/>
+            <button type="submit">Recommend</button>
+        </div>
+        <div id="suggestions"></div>
+    </form>
+
+    {% if selected_game %}
+    <p class="selected-title">Showing recommendations for <span>{{ selected_game }}</span></p>
+    {% endif %}
+
+    {% if recommendations %}
+    <div class="grid">
+        {% for r in recommendations %}
+        <div class="card">
+            <div class="card-name">{{ r.name }}</div>
+            <div class="card-genres">{{ r.genres }}</div>
+            <div class="card-tags">{{ r.tags }}</div>
+            <div class="card-score">Match Score: {{ r.score }}</div>
+        </div>
+        {% endfor %}
+    </div>
+    {% elif selected_game %}
+    <p class="no-results">No recommendations found for this game.</p>
+    {% else %}
+    <p class="no-results">Search for a game above to get started.</p>
+    {% endif %}
+
+    <script>
+        // pass all game names from Flask into JS
+        const allGames = {{ all_games | tojson }};
+
+        const input = document.getElementById('search-input');
+        const suggestions = document.getElementById('suggestions');
+        const hiddenInput = document.getElementById('selected-game-input');
+
+        input.addEventListener('input', function () {
+            const query = this.value.toLowerCase().trim();
+            suggestions.innerHTML = '';
+
+            if (query.length < 2) {
+                suggestions.style.display = 'none';
+                return;
+            }
+
+            const matches = allGames
+                .filter(g => g.toLowerCase().includes(query))
+                .slice(0, 20);  // show max 20 suggestions
+
+            if (matches.length === 0) {
+                suggestions.style.display = 'none';
+                return;
+            }
+
+            matches.forEach(game => {
+                const div = document.createElement('div');
+                div.textContent = game;
+                div.addEventListener('click', function () {
+                    input.value = game;
+                    hiddenInput.value = game;
+                    suggestions.style.display = 'none';
+                });
+                suggestions.appendChild(div);
+            });
+
+            suggestions.style.display = 'block';
+        });
+
+        // hide suggestions when clicking outside
+        document.addEventListener('click', function (e) {
+            if (!document.getElementById('search-form').contains(e.target)) {
+                suggestions.style.display = 'none';
+            }
+        });
+
+        // make sure hidden input is set on form submit
+        document.getElementById('search-form').addEventListener('submit', function () {
+            hiddenInput.value = input.value;
+        });
+    </script>
+
+</body>
+</html>
